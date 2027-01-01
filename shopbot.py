@@ -1,5 +1,4 @@
-import os
-import asyncio, logging, re
+import asyncio, logging, re, os
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import (
     Application, CommandHandler, MessageHandler,
@@ -7,7 +6,6 @@ from telegram.ext import (
 )
 from telegram.error import TelegramError
 
-# ===== تنظیمات =====
 BOT_TOKEN = os.environ.get("BOT_TOKEN", "")
 ADMIN_ID = 8486696127
 
@@ -16,7 +14,6 @@ logging.basicConfig(format="%(asctime)s - %(levelname)s - %(message)s", level=lo
 orders = {}
 order_counter = 0
 
-# ===== پنل‌های اصلی =====
 PLANS = [
     ("⚡ پنل سرعت اقتصادی", "eco"),
     ("🚀 پنل سرعت قوی", "strong"),
@@ -24,28 +21,24 @@ PLANS = [
     ("💼 پنل بیزینس", "business"),
 ]
 
-# ===== زیرمنوی پنل اقتصادی =====
 ECO_PLANS = [
     ("۱۰ گیگ ۱ ماه - ۶۰ هزار", "eco_10g"),
     ("۲۰ گیگ ۱ ماه - ۱۱۰ هزار", "eco_20g"),
     ("۳۰ گیگ ۱ ماه - ۱۵۰ هزار", "eco_30g"),
 ]
 
-# ===== زیرمنوی پنل قوی (بعداً کامل کن) =====
 STRONG_PLANS = [
     ("۱۰ گیگ ۱ ماه - ۸۰ هزار", "strong_10g"),
     ("۲۰ گیگ ۱ ماه - ۱۴۰ هزار", "strong_20g"),
-    ("۳۰ گیگ ۱ ماه - ۱۹۰ هزار", "strong_30g"),
+    ("۳۰ گیگ ۱ ماه - 190 هزار", "strong_30g"),
 ]
 
-# ===== زیرمنوی پنل ممتاز (بعداً کامل کن) =====
 PREMIUM_PLANS = [
     ("۱۰ گیگ ۱ ماه - ۱۱۰ هزار", "premium_10g"),
     ("۲۰ گیگ ۱ ماه - ۱۹۰ هزار", "premium_20g"),
     ("۳۰ گیگ ۱ ماه - ۲۶۰ هزار", "premium_30g"),
 ]
 
-# ===== زیرمنوی پنل بیزینس (بعداً کامل کن) =====
 BUSINESS_PLANS = [
     ("۱۰ گیگ ۱ ماه - ۱۵۰ هزار", "business_10g"),
     ("۲۰ گیگ ۱ ماه - ۲۶۰ هزار", "business_20g"),
@@ -54,7 +47,6 @@ BUSINESS_PLANS = [
 
 def is_admin(uid): return uid == ADMIN_ID
 
-# ===== منوها =====
 def main_menu():
     return InlineKeyboardMarkup([
         [InlineKeyboardButton("🛒 ثبت سفارش", callback_data="new_order")],
@@ -87,8 +79,8 @@ def business_menu():
     keyboard.append([InlineKeyboardButton("🔙 بازگشت", callback_data="new_order")])
     return InlineKeyboardMarkup(keyboard)
 
-# ===== /start =====
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    context.user_data.clear()
     await update.message.reply_text(
         f"سلام {update.effective_user.first_name}! 👋\n"
         "به ربات فروش کانفیگ خوش اومدی.\n\n"
@@ -96,13 +88,13 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
         reply_markup=main_menu()
     )
 
-# ===== پردازش دکمه‌ها =====
 async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
     await query.answer()
     data = query.data
 
     if data == "new_order":
+        context.user_data["awaiting_contact"] = False
         await query.edit_message_text(
             "📦 پنل ثبت سفارش\n\n"
             "لطفاً پلن موردنظرت رو انتخاب کن:",
@@ -118,6 +110,7 @@ async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     elif data == "plan_strong":
         await query.edit_message_text(
+            "🚀 پنل سرعت قوی\n\n"
             "لطفاً حجم موردنظرت رو انتخاب کن:",
             reply_markup=strong_menu()
         )
@@ -144,7 +137,10 @@ async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
         context.user_data["awaiting_contact"] = True
         await query.edit_message_text(
             f"✅ پلن انتخابی: {plan_name}\n\n"
-            "حالا لطفاً اسم و شماره تماس یا آیدی تلگرامت رو بفرست:"
+            "حالا لطفاً اسم و شماره تماس یا آیدی تلگرامت رو بفرست:",
+            reply_markup=InlineKeyboardMarkup([
+                [InlineKeyboardButton("🔙 بازگشت", callback_data="new_order")]
+            ])
         )
 
     elif data == "my_orders":
@@ -166,16 +162,16 @@ async def button_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
 
     elif data == "back":
+        context.user_data["awaiting_contact"] = False
         await query.edit_message_text("منوی اصلی:", reply_markup=main_menu())
 
-# ===== دریافت اطلاعات سفارش =====
 async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     uid = update.effective_user.id
 
     if context.user_data.get("awaiting_contact"):
+        contact = update.message.text
         context.user_data["awaiting_contact"] = False
         plan = context.user_data.get("selected_plan", "نامشخص")
-        contact = update.message.text
 
         global order_counter
         order_counter += 1
@@ -240,7 +236,6 @@ async def orders_list(update: Update, context: ContextTypes.DEFAULT_TYPE):
         text += f"🔖 #{oid} | پلن: {o['plan']} | تماس: {o['contact']} | وضعیت: {o['status']}\n"
     await update.message.reply_text(text)
 
-# ===== main =====
 def main():
     app = Application.builder().token(BOT_TOKEN).build()
     app.add_handler(CommandHandler("start", start))
